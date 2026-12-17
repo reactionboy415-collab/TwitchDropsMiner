@@ -9,6 +9,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from typing import Any
 
+from yarl import URL
+
 from src.auth.browser_session import BrowserSession
 from src.auth.server_seed import SDKCookie
 from src.auth.session_bundle import SessionError
@@ -222,6 +224,19 @@ class FirefoxExporter(BrowserExporter):
         context = None
         page = None
         try:
+            if (proxy := getattr(self, "proxy", None)):
+                with suppress(Exception):
+                    url = URL(proxy)
+                    if url.host and url.port:
+                        proxy_config: dict[str, Any] = {"proxyType": "manual"}
+                        if url.scheme in ("socks5", "socks5h"):
+                            proxy_config["socksProxy"] = f"{url.host}:{url.port}"
+                            proxy_config["socksVersion" ] = 5
+                        else:
+                            proxy_addr = f"{url.host}:{url.port}"
+                            proxy_config["httpProxy"] = proxy_addr
+                            proxy_config["sslProxy"] = proxy_addr
+                        await self.remote.command("network.setProxy", {"proxy": proxy_config})
             if isolated:
                 user_context = FirefoxPage.identifier(await self.remote.command("browser.createUserContext"), "userContext")
             context = FirefoxPage.identifier(await self.remote.command("browsingContext.create", {
